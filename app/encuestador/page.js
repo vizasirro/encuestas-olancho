@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '../../utils/supabase/client';
 
 const CURSO_KEY='encuestas_olancho_sesion_en_curso';
-async function pendiente(s,user){const {data,error}=await s.from('encuestas_sesiones').select('id,folio,encuesta_codigo').eq('encuestador_usuario_id',user.id).eq('estado','EN_CURSO').order('iniciada_at',{ascending:false}).limit(1).maybeSingle();if(error)throw error;return data?{sesion_id:data.id,folio:data.folio,codigo:data.encuesta_codigo,user_id:user.id,url:`/encuestas/${data.encuesta_codigo}?sesion=${data.id}&folio=${encodeURIComponent(data.folio)}&modo=aplicacion`}:null;}
+async function pendiente(s,user){const {data,error}=await s.rpc('recuperar_mi_encuesta',{p_sesion_id:null});if(error)throw error;return data?{sesion_id:data.id,folio:data.folio,codigo:data.encuesta_codigo,user_id:user.id,url:`/encuestas/${data.encuesta_codigo}?sesion=${data.id}&folio=${encodeURIComponent(data.folio)}&modo=aplicacion`}:null;}
 
 export default function EncuestadorPage() {
   const router = useRouter();
@@ -13,6 +13,7 @@ export default function EncuestadorPage() {
   const [designaciones, setDesignaciones] = useState([]);
   const [seleccion, setSeleccion] = useState('');
   const [loading, setLoading] = useState(true);
+  const [designacionesCargadas,setDesignacionesCargadas]=useState(false);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
   const [iniciando, setIniciando] = useState(false);
@@ -34,7 +35,7 @@ export default function EncuestadorPage() {
           else localStorage.removeItem(CURSO_KEY);
         }
       } catch { try{localStorage.removeItem(CURSO_KEY)}catch{} }
-      try{const real=await pendiente(supabase,user);if(!active)return;setEncuestaEnCurso(real);if(real)localStorage.setItem(CURSO_KEY,JSON.stringify(real));else localStorage.removeItem(CURSO_KEY);}catch(e){if(active){setError('No se pudo verificar la encuesta pendiente. Recargue cuando tenga conexión.');setLoading(false);}return;}
+      try{const real=await pendiente(supabase,user);if(!active)return;setEncuestaEnCurso(real);if(real)localStorage.setItem(CURSO_KEY,JSON.stringify(real));else localStorage.removeItem(CURSO_KEY);}catch(e){if(active){setError('No se pudo verificar la encuesta pendiente. Recargue cuando tenga conexión.');} }
       const { data: perfilData, error: perfilError } = await supabase.rpc('obtener_mi_perfil');
       const p = Array.isArray(perfilData) ? perfilData[0] : null;
       if (perfilError || !p) { if (active) setError('No fue posible identificar el perfil del usuario.'); setLoading(false); return; }
@@ -45,7 +46,7 @@ export default function EncuestadorPage() {
       if (asigError) setError('No fue posible leer las designaciones del encuestador.');
       else {
         const lista = Array.isArray(asigData) ? asigData : [];
-        setDesignaciones(lista);
+        setDesignaciones(lista);setDesignacionesCargadas(true);
         if (lista.length === 1) setSeleccion(String(lista[0].id));
       }
       setLoading(false);
@@ -97,7 +98,7 @@ export default function EncuestadorPage() {
       <select value={seleccion} disabled={!!encuestaEnCurso} onChange={e=>{setSeleccion(e.target.value);setMostrarConsentimiento(false);setMensaje('');setError('')}} style={{width:'100%',padding:'12px'}}><option value="">Seleccione designación</option>{designaciones.map(d => <option key={d.id} value={d.id}>{d.establecimiento_nombre} · {d.tipo_encuesta==='AMBULATORIA'?'Atención Ambulatoria':'Hospitalización / Internamiento'} · {d.realizadas||0} de {d.meta_encuestas||'—'}</option>)}</select>
       {seleccion&&(()=>{const d=designaciones.find(x=>String(x.id)===seleccion);return d?<div style={{border:'1px solid #dce6e2',borderRadius:14,padding:18,margin:'20px 0'}}><p><strong>ID:</strong> {d.encuestador_id}</p><p><strong>Establecimiento:</strong> {d.establecimiento_nombre}</p><p><strong>Tipo:</strong> {d.tipo_encuesta==='AMBULATORIA'?'Atención Ambulatoria':'Hospitalización / Internamiento'}</p><p><strong>Inicio:</strong> {d.fecha_inicio_programada||'—'}</p><p><strong>Meta asignada:</strong> {d.meta_encuestas||'—'} encuestas</p><p><strong>Realizadas:</strong> {d.realizadas||0}</p><p><strong>Pendientes:</strong> {d.meta_encuestas?Math.max(0,d.meta_encuestas-(d.realizadas||0)):'—'}</p></div>:null})()}
       {!mostrarConsentimiento?<button type="button" onClick={solicitarConsentimiento} disabled={!seleccion||!!encuestaEnCurso} style={{width:'100%',fontSize:18,padding:16}}>NUEVA ENCUESTA</button>:<div role="dialog" aria-labelledby="titulo-consentimiento" style={{border:'2px solid #17634e',borderRadius:14,padding:20,marginTop:18,background:'#f7faf9'}}><h2 id="titulo-consentimiento" style={{marginTop:0}}>Aviso de anonimato y participación voluntaria</h2><p style={{fontWeight:800}}>El encuestador debe leer textualmente lo siguiente antes de iniciar:</p><div style={{background:'#fff',border:'1px solid #dce6e2',borderRadius:12,padding:16,fontSize:17,lineHeight:1.55}}>“Esta encuesta es anónima. Sus respuestas no incluirán su nombre, número de identidad ni información que permita identificarle. Su participación es voluntaria. Puede decidir no participar y esto no afectará de ninguna manera la atención que recibe. Sus respuestas serán utilizadas únicamente para evaluar y mejorar la calidad de la atención.”</div><p style={{fontWeight:800,marginTop:18}}>Después de leer el aviso, pregunte: ¿Acepta participar en la encuesta?</p><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}><button type="button" onClick={aceptaParticipar} disabled={iniciando} style={{padding:14}}>{iniciando?'INICIANDO…':'SÍ, ACEPTA PARTICIPAR'}</button><button type="button" onClick={noAceptaParticipar} disabled={iniciando} style={{padding:14,background:'#fff',color:'#173d33',border:'2px solid #17634e'}}>NO ACEPTA PARTICIPAR</button></div><p style={{fontSize:13,color:'#647a74',marginBottom:0}}>La sesión se crea únicamente después de seleccionar “Sí, acepta participar”.</p></div>}
-    </>:<p role="alert">No tiene designaciones activas. El Administrador de Encuestas o el Jefe de Encuestadores debe asignarle establecimiento, tipo de encuesta, fecha de inicio y número total de encuestas.</p>}
+    </>:<p role="alert">{designacionesCargadas?'No tiene designaciones activas. El Administrador de Encuestas o el Jefe de Encuestadores debe asignarle establecimiento, tipo de encuesta, fecha de inicio y número total de encuestas.':'No se pudo confirmar la disponibilidad de designaciones.'}</p>}
     {mensaje&&<p role="status" style={{marginTop:18}}><strong>{mensaje}</strong></p>}{error&&<p role="alert" style={{marginTop:18}}>{error}</p>}<a className="back" href="/panel">← Volver al panel</a>
   </section></main>;
 }
