@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '../../utils/supabase/client';
 
 const CURSO_KEY='encuestas_olancho_sesion_en_curso';
+async function pendiente(s,user){const {data,error}=await s.from('encuestas_sesiones').select('id,folio,encuesta_codigo').eq('encuestador_usuario_id',user.id).eq('estado','EN_CURSO').order('iniciada_at',{ascending:false}).limit(1).maybeSingle();if(error)throw error;return data?{sesion_id:data.id,folio:data.folio,codigo:data.encuesta_codigo,user_id:user.id,url:`/encuestas/${data.encuesta_codigo}?sesion=${data.id}&folio=${encodeURIComponent(data.folio)}&modo=aplicacion`}:null;}
 
 export default function EncuestadorPage() {
   const router = useRouter();
@@ -33,6 +34,7 @@ export default function EncuestadorPage() {
           else localStorage.removeItem(CURSO_KEY);
         }
       } catch { try{localStorage.removeItem(CURSO_KEY)}catch{} }
+      try{const real=await pendiente(supabase,user);if(!active)return;setEncuestaEnCurso(real);if(real)localStorage.setItem(CURSO_KEY,JSON.stringify(real));else localStorage.removeItem(CURSO_KEY);}catch(e){if(active){setError('No se pudo verificar la encuesta pendiente. Recargue cuando tenga conexión.');setLoading(false);}return;}
       const { data: perfilData, error: perfilError } = await supabase.rpc('obtener_mi_perfil');
       const p = Array.isArray(perfilData) ? perfilData[0] : null;
       if (perfilError || !p) { if (active) setError('No fue posible identificar el perfil del usuario.'); setLoading(false); return; }
@@ -48,7 +50,7 @@ export default function EncuestadorPage() {
       }
       setLoading(false);
     }
-    load();
+    load().catch(()=>{if(active){setError('No se pudo cargar el panel. Recargue cuando tenga conexión.');setLoading(false);}});
     return () => { active = false; };
   }, [router]);
 
@@ -81,7 +83,7 @@ export default function EncuestadorPage() {
   }
   function solicitarConsentimiento(){if(encuestaEnCurso){setError('Ya existe una encuesta en curso. Debe continuarla o descartarla antes de iniciar otra.');return}if(!seleccion){setError('Seleccione la designación con la que realizará la encuesta.');return}setError('');setMensaje('');setMostrarConsentimiento(true)}
   function noAceptaParticipar(){setMostrarConsentimiento(false);setError('');setMensaje('La persona no aceptó participar. No se creó ninguna encuesta ni se contabilizó respuesta.')}
-  async function aceptaParticipar(){if(encuestaEnCurso){setMostrarConsentimiento(false);setError('Ya existe una encuesta en curso. Continúela o descártela antes de iniciar otra.');return}if(!seleccion){setError('Seleccione la designación con la que realizará la encuesta.');setMostrarConsentimiento(false);return}setError('');setMensaje('');setIniciando(true);const supabase=createClient();const{data:{user}}=await supabase.auth.getUser();if(!user){router.replace('/login');return}const{data,error:rpcError}=await supabase.rpc('iniciar_encuesta_asignada',{p_designacion_id:Number(seleccion)});const sesion=Array.isArray(data)?data[0]:null;if(rpcError||!sesion){setError(rpcError?.message||'No fue posible iniciar la encuesta.');setIniciando(false);return}const url=`/encuestas/${sesion.encuesta_codigo}?sesion=${sesion.sesion_id}&folio=${encodeURIComponent(sesion.folio)}&modo=aplicacion`;try{localStorage.setItem(CURSO_KEY,JSON.stringify({url,sesion_id:sesion.sesion_id,folio:sesion.folio,codigo:sesion.encuesta_codigo,user_id:user.id}))}catch{}router.push(url)}
+  async function aceptaParticipar(){if(encuestaEnCurso){setMostrarConsentimiento(false);setError('Ya existe una encuesta en curso. Continúela o descártela antes de iniciar otra.');return}if(!seleccion){setError('Seleccione la designación con la que realizará la encuesta.');setMostrarConsentimiento(false);return}setError('');setMensaje('');setIniciando(true);const supabase=createClient();const{data:{user}}=await supabase.auth.getUser();if(!user){router.replace('/login');return}try{const real=await pendiente(supabase,user);if(real){setEncuestaEnCurso(real);setMostrarConsentimiento(false);setError('Existe una encuesta pendiente en el servidor. Continúela.');return}const{data,error:rpcError}=await supabase.rpc('iniciar_encuesta_asignada',{p_designacion_id:Number(seleccion)});const sesion=Array.isArray(data)?data[0]:null;if(rpcError||!sesion){setError(rpcError?.message||'No fue posible iniciar la encuesta.');setIniciando(false);return}const url=`/encuestas/${sesion.encuesta_codigo}?sesion=${sesion.sesion_id}&folio=${encodeURIComponent(sesion.folio)}&modo=aplicacion`;try{localStorage.setItem(CURSO_KEY,JSON.stringify({url,sesion_id:sesion.sesion_id,folio:sesion.folio,codigo:sesion.encuesta_codigo,user_id:user.id}))}catch{}router.push(url)}catch(e){setError('No se pudo confirmar el inicio. Recargue el panel para recuperar una posible encuesta pendiente.')}finally{setIniciando(false)}}
 
   if (loading) return <main className="shell"><section className="loginCard"><p>Preparando módulo del encuestador…</p></section></main>;
 
