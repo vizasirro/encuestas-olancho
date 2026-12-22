@@ -1,0 +1,39 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {useRouter} from 'next/navigation';
+import {createClient} from '../../utils/supabase/client';
+const ROLES=['ADMIN_GENERAL','ADMIN_ENCUESTAS','JEFE_ENCUESTADORES','CONSULTA_ECOR','CONSULTA_MUNICIPAL','CONSULTA_ESTABLECIMIENTO','DIRECTOR_HOSPITALARIO'];
+const listo=e=>e.latitud!=null&&e.longitud!=null;
+const fecha=v=>v?new Date(v).toLocaleString('es-HN',{timeZone:'America/Tegucigalpa'}):'—';
+const mapa=(lat,lon)=>'https://www.openstreetmap.org/?mlat='+encodeURIComponent(lat)+'&mlon='+encodeURIComponent(lon)+'#map=18/'+encodeURIComponent(lat)+'/'+encodeURIComponent(lon);
+export default function Georreferenciacion(){
+ const router=useRouter();
+ const [rol,setRol]=useState(''),[filas,setFilas]=useState([]),[codigo,setCodigo]=useState(''),[buscar,setBuscar]=useState(''),[filtro,setFiltro]=useState('TODOS');
+ const [lat,setLat]=useState(''),[lon,setLon]=useState(''),[radio,setRadio]=useState(''),[precision,setPrecision]=useState(null);
+ const [loading,setLoading]=useState(true),[ocupado,setOcupado]=useState(false),[error,setError]=useState(''),[mensaje,setMensaje]=useState('');
+ async function cargar(s){const {data,error:e}=await s.rpc('obtener_establecimientos_georreferenciables');if(e)throw e;setFilas(data||[]);return data||[]}
+ useEffect(()=>{let activo=true;(async()=>{try{const s=createClient();const {data:{user}}=await s.auth.getUser();if(!user){router.replace('/login');return}const {data,error:e}=await s.rpc('obtener_mi_perfil');if(e)throw e;const p=data?.[0];if(!p?.activo||!ROLES.includes(p.rol)){router.replace('/panel');return}if(!activo)return;setRol(p.rol);await cargar(s);}catch(e){if(activo)setError(e.message||'No fue posible cargar los establecimientos.')}finally{if(activo)setLoading(false)}})();return()=>{activo=false}},[router]);
+ const seleccionado=filas.find(e=>e.codigo===codigo);
+ const completos=filas.filter(listo).length;
+ const visibles=filas.filter(e=>(filtro==='TODOS'||(filtro==='PENDIENTES'?!listo(e):listo(e)))&&[e.nombre,e.codigo,e.municipio,e.ecor].join(' ').toLocaleLowerCase('es').includes(buscar.trim().toLocaleLowerCase('es')));
+ function elegir(e){setCodigo(e.codigo);setLat(e.latitud??'');setLon(e.longitud??'');setRadio(e.radio_autorizado_m);setPrecision(null);setMensaje('');setError('')}
+ function gps(){if(!navigator.geolocation){setError('El dispositivo no ofrece ubicación GPS.');return}setOcupado(true);setError('');setMensaje('Obteniendo ubicación…');navigator.geolocation.getCurrentPosition(p=>{setLat(p.coords.latitude.toFixed(7));setLon(p.coords.longitude.toFixed(7));setPrecision(Math.round(p.coords.accuracy));setMensaje('Ubicación capturada. Revise el punto en el mapa antes de guardar.');setOcupado(false)},()=>{setError('No fue posible obtener ubicación. Active el GPS y autorice el permiso del navegador.');setMensaje('');setOcupado(false)},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
+ const latN=Number(lat),lonN=Number(lon),radioN=Number(radio);
+ const validas=String(lat).trim()!==''&&String(lon).trim()!==''&&Number.isFinite(latN)&&Number.isFinite(lonN)&&Math.abs(latN)<=90&&Math.abs(lonN)<=180&&!(latN===0&&lonN===0);
+ async function guardar(){if(!seleccionado||!validas||!Number.isInteger(radioN)||radioN<25||radioN>1000){setError('Ingrese coordenadas y radio válidos.');return}if(!window.confirm('¿Guardar como ubicación oficial de '+seleccionado.nombre+' (RUPS '+codigo+')? Confirme que el punto corresponde al establecimiento.'))return;setOcupado(true);setError('');setMensaje('');try{const s=createClient();const {error:e}=await s.rpc('configurar_geocerca_establecimiento',{p_codigo:codigo,p_latitud:latN,p_longitud:lonN,p_radio_m:radioN});if(e)throw e;const actual=await cargar(s);const guardado=actual.find(x=>x.codigo===codigo);if(!guardado||guardado.latitud!==latN||guardado.longitud!==lonN)throw new Error('No se pudo confirmar el guardado. Recargue para verificar.');elegir(guardado);setMensaje('Coordenadas oficiales guardadas y verificadas.')}catch(e){setError(e.message||'No fue posible guardar.')}finally{setOcupado(false)}}
+ if(loading)return <main className="shell"><section className="loginCard"><p>Cargando establecimientos…</p></section></main>;
+ return <main className="shell"><section className="loginCard" style={{maxWidth:980}}>
+ <h1>Georreferenciación de establecimientos</h1><p>Registre la ubicación oficial antes de iniciar encuestas. El acceso se limita a su jurisdicción.</p>
+ <div style={{padding:14,border:'1px solid #dce6e2',borderRadius:12,background:'#f7faf9'}}><strong>{completos} de {filas.length} georreferenciados</strong> · {filas.length-completos} pendientes<div style={{height:8,marginTop:10,borderRadius:8,background:'#dce6e2'}}><div style={{height:8,borderRadius:8,background:'#17634e',width:(filas.length?100*completos/filas.length:0)+'%'}}/></div></div>
+ {error&&<p role="alert" style={{color:'#8f2f2f'}}>{error}</p>}{mensaje&&<p role="status">{mensaje}</p>}
+ <div style={{display:'grid',gap:10,marginTop:18}}><label>Buscar por nombre, RUPS, ECOR o municipio<input value={buscar} disabled={ocupado} onChange={e=>setBuscar(e.target.value)} placeholder="Buscar establecimiento"/></label><label>Estado<select value={filtro} disabled={ocupado} onChange={e=>setFiltro(e.target.value)}><option value="TODOS">Todos</option><option value="PENDIENTES">Pendientes</option><option value="LISTOS">Georreferenciados</option></select></label></div>
+ <p>{visibles.length} establecimientos encontrados</p>
+ <div style={{maxHeight:300,overflow:'auto',border:'1px solid #dce6e2',borderRadius:12}}>{visibles.map(e=><button key={e.codigo} type="button" disabled={ocupado} onClick={()=>elegir(e)} style={{display:'block',width:'100%',textAlign:'left',background:codigo===e.codigo?'#e6f3ee':'#fff',color:'#173d33',border:'0',borderBottom:'1px solid #dce6e2',borderRadius:0,padding:12}}><strong>{e.nombre}</strong><br/><small>{e.codigo} · {e.municipio} · {e.ecor} · {listo(e)?'Georreferenciado':'Pendiente'}</small></button>)}</div>
+ {seleccionado&&<section style={{marginTop:18,padding:16,border:'1px solid #dce6e2',borderRadius:12}}><h2>{seleccionado.nombre}</h2><p>RUPS: {codigo} · {seleccionado.municipio}</p><p>Use el GPS solo cuando esté físicamente en el establecimiento. También puede introducir coordenadas oficiales conocidas.</p>
+ <button type="button" disabled={ocupado} onClick={gps}>USAR GPS DEL DISPOSITIVO</button>{precision!=null&&<p>Precisión GPS estimada: {precision} m.{precision>50?' Procure obtener una señal más precisa antes de guardar.':''}</p>}
+ <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:10,marginTop:14}}><label>Latitud<input type="number" step="any" min="-90" max="90" value={lat} disabled={ocupado} onChange={e=>{setLat(e.target.value);setPrecision(null)}}/></label><label>Longitud<input type="number" step="any" min="-180" max="180" value={lon} disabled={ocupado} onChange={e=>{setLon(e.target.value);setPrecision(null)}}/></label><label>Radio autorizado (m)<input type="number" min="25" max="1000" value={radio} disabled={ocupado||rol!=='ADMIN_GENERAL'} onChange={e=>setRadio(e.target.value)}/></label></div>
+ {rol!=='ADMIN_GENERAL'&&<small>Solo el Administrador General puede modificar el radio autorizado.</small>}
+ <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:14}}>{validas&&<a className="button" target="_blank" rel="noopener noreferrer" href={mapa(latN,lonN)}>VER PUNTO EN EL MAPA</a>}<button type="button" disabled={ocupado||!validas} onClick={guardar}>GUARDAR COORDENADAS OFICIALES</button></div>
+ {seleccionado.actualizado_at&&<p><strong>Última actualización:</strong> {fecha(seleccionado.actualizado_at)} · {seleccionado.actualizado_por||'Usuario autorizado'}</p>}</section>}
+ <a className="back" href="/panel">← Volver al panel</a></section></main>
+}

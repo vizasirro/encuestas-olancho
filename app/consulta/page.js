@@ -52,9 +52,10 @@ export default function ConsultaPage() {
             {acceso.alcance_establecimiento_nombre && <p><strong>Establecimiento:</strong> {acceso.alcance_establecimiento_nombre}</p>}
             {acceso.alcance_hospital_nombre && <p><strong>Hospital:</strong> {acceso.alcance_hospital_nombre}</p>}
             <div style={{background:'#f7faf9',border:'1px solid #dce6e2',borderRadius:'12px',padding:'15px',margin:'18px 0'}}>
-              <strong>Acceso de solo lectura</strong>
-              <p style={{marginBottom:0}}>Este perfil podrá consultar tableros, porcentajes, semáforos y reportes únicamente dentro del alcance asignado. No puede aplicar encuestas, editar respuestas ni administrar usuarios.</p>
+              <strong>Consulta y georreferenciación</strong>
+              <p style={{marginBottom:0}}>Este perfil puede consultar resultados y registrar coordenadas oficiales únicamente dentro de su alcance asignado. No puede aplicar encuestas, editar respuestas ni administrar usuarios.</p>
             </div>
+            <a className="button" href="/georreferenciacion">GEORREFERENCIACIÓN DE ESTABLECIMIENTOS</a>
           </>
         )}
         <a className="back" href="/panel">← Volver al panel</a>

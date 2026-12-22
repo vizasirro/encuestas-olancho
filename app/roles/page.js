@@ -8,11 +8,11 @@ const ROLES = [
   ['ADMIN_GENERAL','Administrador General','Autoridad máxima del sistema. Gestiona todos los perfiles, parámetros y alcance departamental.'],
   ['ADMIN_ENCUESTAS','Administrador de Encuestas','Administra únicamente encuestadores dentro del alcance autorizado.'],
   ['JEFE_ENCUESTADORES','Jefe de Encuestadores','Planifica, supervisa, asigna establecimiento/tipo de encuesta y también puede aplicar encuestas.'],
-  ['ENCUESTADOR','Encuestador','Aplica encuestas dentro de sus designaciones vigentes. Puede ser personal SESAL o externo; esta condición se registra de forma independiente.'],
-  ['CONSULTA_ECOR','Consulta ECOR','Solo lectura para el ECOR asignado.'],
-  ['CONSULTA_MUNICIPAL','Consulta Municipal','Solo lectura para el municipio y sus establecimientos autorizados.'],
-  ['CONSULTA_ESTABLECIMIENTO','Consulta Establecimiento','Solo lectura para el establecimiento asignado.'],
-  ['DIRECTOR_HOSPITALARIO','Director Hospitalario','Solo lectura para su hospital y sus servicios.']
+  ['ENCUESTADOR','Encuestador','Aplica encuestas dentro de sus designaciones vigentes. No puede registrar ni modificar coordenadas oficiales. Puede ser personal SESAL o externo; esta condición se registra de forma independiente.'],
+  ['CONSULTA_ECOR','Consulta ECOR','Consulta de resultados y georreferenciación del ECOR asignado.'],
+  ['CONSULTA_MUNICIPAL','Consulta Municipal','Consulta de resultados y georreferenciación del municipio asignado.'],
+  ['CONSULTA_ESTABLECIMIENTO','Consulta Establecimiento','Consulta de resultados y georreferenciación del establecimiento asignado.'],
+  ['DIRECTOR_HOSPITALARIO','Director Hospitalario','Consulta de resultados y georreferenciación de su hospital.']
 ];
 
 export default function RolesPage() {
